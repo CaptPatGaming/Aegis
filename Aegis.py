@@ -3,18 +3,18 @@ import math
 import random
 import pygame
 
-# --- Configuration ---
+# set the screen size
 SCREEN_WIDTH = 1000
 SCREEN_HEIGHT = 600
 WORLD_WIDTH = 3600
 FPS = 60
-ROUND_DURATION_SEC = 180  # 3-minute survival timer
+ROUND_DURATION_SEC = 180  
 
-# Colors (Vector-Neon Palette)
+# Color the level for project
 BG_COLOR = (8, 10, 18)
 SHIP_COLOR = (0, 255, 220)
 THRUST_COLOR = (255, 100, 50)
-BOOST_FLAME_COLOR = (140, 255, 255)
+BOOST_IS_COLOR = (140, 255, 255)
 LASER_COLOR = (255, 240, 90)
 LANDER_COLOR = (255, 65, 105)
 CHARGER_COLOR = (255, 145, 40)
@@ -28,15 +28,22 @@ HUD_BORDER = (0, 180, 160)
 
 
 def wrap_delta(target_x: float, origin_x: float) -> float:
-    """Shortest signed horizontal distance from origin_x to target_x across WORLD_WIDTH."""
-    dx = (target_x - origin_x) % WORLD_WIDTH
-    if dx > WORLD_WIDTH / 2:
-        dx -= WORLD_WIDTH
+    dx = (target_x - origin_x) % WORLD_WIDE
+    if dx > WORLD_WIDE / 2:
+        dx -= WORLD_WIDE
     return dx
 
 
-class RetroAudio:
-    """Procedural 8-bit/16-bit synthesizer using Python's built-in math & array modules."""
+def create_glow_sprite(radius: int, color: tuple[int, int, int]) -> pygame.Surface:
+    size = radius * 2
+    surf = pygame.Surface((size, size), pygame.SRCALPHA)
+    for r in range(radius, 0, -2):
+        alpha = int(50 * ((1.0 - (r / radius)) ** 1.6))
+        pygame.draw.circle(surf, (*color, alpha), (radius, radius), r)
+    return surf
+
+
+class MyEpicAudioMix:
     def __init__(self):
         self.enabled = False
         try:
@@ -86,7 +93,6 @@ class RetroAudio:
         for i in range(n):
             t = i / n
             env = math.exp(-decay * t)
-            # Low-pass filtered white noise for punchy arcade explosion
             white = random.uniform(-1.0, 1.0)
             last = 0.65 * last + 0.35 * white
             buf.append(int(last * env * volume * 32767))
@@ -115,18 +121,8 @@ class RetroAudio:
         return pygame.mixer.Sound(buffer=buf)
 
 
-def create_glow_sprite(radius: int, color: tuple[int, int, int]) -> pygame.Surface:
-    """Pre-renders a soft radial glow surface for fast BLEND_ADD blitting."""
-    size = radius * 2
-    surf = pygame.Surface((size, size), pygame.SRCALPHA)
-    for r in range(radius, 0, -2):
-        alpha = int(55 * ((1.0 - (r / radius)) ** 1.6))
-        pygame.draw.circle(surf, (*color, alpha), (radius, radius), r)
-    return surf
-
-
-class Particle:
-    """Velocity-damped neon spark emitted on explosions, rescues, and thruster bursts."""
+class ParticlesAreAwesome:
+    """Velocity-damped neon spark emitted on explosions, rescues, and impacts."""
     def __init__(self, x: float, y: float, vx: float, vy: float, color: tuple[int, int, int], life_ms: int):
         self.pos = pygame.math.Vector2(x, y)
         self.vel = pygame.math.Vector2(vx, vy)
@@ -155,7 +151,7 @@ class Particle:
 
 
 def spawn_explosion(
-    particles: list[Particle],
+    particles: list[ParticlesAreAwesome],
     x: float,
     y: float,
     color: tuple[int, int, int],
@@ -166,7 +162,7 @@ def spawn_explosion(
         angle = random.uniform(0, math.tau)
         spd = random.uniform(1.5, 6.8) * speed_scale
         particles.append(
-            Particle(
+            ParticlesAreAwesome(
                 x,
                 y,
                 math.cos(angle) * spd,
@@ -207,7 +203,8 @@ class GroundBeacon:
         self.fall_speed = 2.6
         self.width = 26
         self.height = 24
-        self.glow = create_glow_sprite(28, BEACON_COLOR)
+        self.glow_normal = create_glow_sprite(28, BEACON_COLOR)
+        self.glow_warn = create_glow_sprite(32, BEACON_WARN_COLOR)
 
     @property
     def alive(self) -> bool:
@@ -233,18 +230,19 @@ class GroundBeacon:
                 pygame.draw.line(surface, CRATER_COLOR, (cx + 4, by - 6), (cx + 12, by), 2)
                 return
 
-            # Additive neon aura around live beacon core
-            surface.blit(self.glow, (cx - 28, by - self.height - 34), special_flags=pygame.BLEND_ADD)
-
             blink = (ticks // 110) % 2 == 0
             if self.state == "LIFTED":
                 color = BEACON_WARN_COLOR if blink else LANDER_COLOR
+                surface.blit(self.glow_warn, (cx - 32, by - self.height - 38), special_flags=pygame.BLEND_ADD)
             elif self.state == "FALLING":
                 color = SHIP_COLOR if blink else BEACON_COLOR
+                surface.blit(self.glow_normal, (cx - 28, by - self.height - 34), special_flags=pygame.BLEND_ADD)
             elif self.under_attack and blink:
                 color = BEACON_WARN_COLOR
+                surface.blit(self.glow_warn, (cx - 32, by - self.height - 38), special_flags=pygame.BLEND_ADD)
             else:
                 color = BEACON_COLOR
+                surface.blit(self.glow_normal, (cx - 28, by - self.height - 34), special_flags=pygame.BLEND_ADD)
 
             base_pts = [
                 (cx - self.width // 2, by),
@@ -279,10 +277,7 @@ class LaserBolt:
         screen_x = SCREEN_WIDTH / 2 + wrap_delta(self.pos.x, camera_x)
         if -50 <= screen_x <= SCREEN_WIDTH + 50:
             end_x = screen_x - (self.length * self.facing)
-            # Additive bloom halo + crisp bright core
-            glow_surf = pygame.Surface((self.length + 16, 14), pygame.SRCALPHA)
-            pygame.draw.line(glow_surf, (255, 190, 40, 110), (8, 7), (self.length + 8, 7), 8)
-            surface.blit(glow_surf, (min(screen_x, end_x) - 8, int(self.pos.y) - 7), special_flags=pygame.BLEND_ADD)
+            pygame.draw.line(surface, (255, 170, 40), (screen_x, self.pos.y), (end_x, self.pos.y), 4)
             pygame.draw.line(surface, LASER_COLOR, (screen_x, self.pos.y), (end_x, self.pos.y), 2)
 
 
@@ -301,7 +296,6 @@ class LanderEnemy:
         self.target_beacon: GroundBeacon | None = None
         self.base_speed = (2.8 if is_charger else 1.75) * speed_mult
         self.lift_speed = 1.25 * speed_mult
-        self.glow = create_glow_sprite(24, CHARGER_COLOR if is_charger else LANDER_COLOR)
         if self.mode == "DIVING":
             self.pick_target(beacons)
 
@@ -343,7 +337,6 @@ class LanderEnemy:
             else:
                 self.mode = "MUTANT"
                 self.is_charger = True
-                self.glow = create_glow_sprite(24, CHARGER_COLOR)
 
         elif self.mode == "LIFTING":
             if not self.target_beacon or self.target_beacon.state != "LIFTED":
@@ -363,7 +356,6 @@ class LanderEnemy:
                 self.is_charger = True
                 self.points_value = 300
                 self.base_speed *= 1.45
-                self.glow = create_glow_sprite(24, CHARGER_COLOR)
                 return destroyed
 
         elif self.mode == "MUTANT":
@@ -380,8 +372,6 @@ class LanderEnemy:
         if -40 <= screen_x <= SCREEN_WIDTH + 40:
             cx, cy = int(screen_x), int(self.pos.y)
             r = self.radius
-
-            surface.blit(self.glow, (cx - 24, cy - 24), special_flags=pygame.BLEND_ADD)
 
             if self.mode == "DIVING" and self.target_beacon and self.target_beacon.state == "GROUNDED":
                 bx = SCREEN_WIDTH / 2 + wrap_delta(self.target_beacon.pos.x, camera_x)
@@ -418,7 +408,6 @@ class PlayerShip:
         self.fire_cooldown = 140
         self.last_shot_time = 0
         self.invuln_until = 0
-        self.glow = create_glow_sprite(30, SHIP_COLOR)
 
         # Double-tap boost state
         self.double_tap_window = 250
@@ -515,12 +504,10 @@ class PlayerShip:
         screen_y = self.pos.y
         nose, top_wing, notch, bottom_wing = self._get_hull_points(screen_x, screen_y, self.facing)
 
-        surface.blit(self.glow, (int(screen_x) - 30, int(screen_y) - 30), special_flags=pygame.BLEND_ADD)
-
         boosting = self.is_boosting(now)
         if boosting or self.vel.length() > 1.5:
             flame_len = random.uniform(24, 38) if boosting else random.uniform(10, 22)
-            flame_col = BOOST_FLAME_COLOR if boosting else THRUST_COLOR
+            flame_col = BOOST_IS_COLORED if boosting else THRUST_COLOR
             flame_tip = (screen_x - (self.width / 2 + flame_len) * self.facing, screen_y)
             pygame.draw.polygon(surface, flame_col, [top_wing, notch, bottom_wing, flame_tip])
 
@@ -652,16 +639,50 @@ def draw_urgency_vignette(surface: pygame.Surface, radar_height: int, pulse_alph
     surface.blit(edge, (0, radar_height), special_flags=pygame.BLEND_ADD)
 
 
+def draw_screen_panel(
+    surface: pygame.Surface,
+    title_font: pygame.font.Font,
+    sub_font: pygame.font.Font,
+    small_font: pygame.font.Font,
+    heading: str,
+    heading_color: tuple[int, int, int],
+    lines: list[str],
+    prompt: str,
+):
+    overlay = pygame.Surface((SCREEN_WIDTH, SCREEN_HEIGHT), pygame.SRCALPHA)
+    overlay.fill((6, 8, 16, 205))
+    surface.blit(overlay, (0, 0))
+
+    panel_w, panel_h = 720, 340
+    panel_x = (SCREEN_WIDTH - panel_w) // 2
+    panel_y = (SCREEN_HEIGHT - panel_h) // 2 + 15
+    pygame.draw.rect(surface, (12, 16, 28), (panel_x, panel_y, panel_w, panel_h))
+    pygame.draw.rect(surface, heading_color, (panel_x, panel_y, panel_w, panel_h), width=2)
+
+    title_surf = title_font.render(heading, True, heading_color)
+    surface.blit(title_surf, (SCREEN_WIDTH // 2 - title_surf.get_width() // 2, panel_y + 28))
+
+    y = panel_y + 96
+    for line in lines:
+        line_surf = sub_font.render(line, True, (220, 235, 240))
+        surface.blit(line_surf, (SCREEN_WIDTH // 2 - line_surf.get_width() // 2, y))
+        y += 34
+
+    prompt_surf = small_font.render(prompt, True, BEACON_WARN_COLOR)
+    surface.blit(prompt_surf, (SCREEN_WIDTH // 2 - prompt_surf.get_width() // 2, panel_y + panel_h - 38))
+
+
 def main():
     pygame.init()
-    audio = RetroAudio()
+    audio = MyEpicAudioMix()
     screen = pygame.display.set_mode((SCREEN_WIDTH, SCREEN_HEIGHT))
-    pygame.display.set_caption("Aegis Horizon — Week 4 Polish Build")
+    pygame.display.set_caption("Aegis Horizon")
     clock = pygame.time.Clock()
 
     hud_font = pygame.font.SysFont("consolas", 18, bold=True)
-    small_font = pygame.font.SysFont("consolas", 13)
-    banner_font = pygame.font.SysFont("consolas", 32, bold=True)
+    small_font = pygame.font.SysFont("consolas", 14)
+    title_font = pygame.font.SysFont("consolas", 44, bold=True)
+    sub_font = pygame.font.SysFont("consolas", 19)
 
     radar_height = 70
 
@@ -692,11 +713,11 @@ def main():
             "alert_text": "",
             "alert_color": BEACON_WARN_COLOR,
             "alert_until": 0,
-            "banner_text": "",
-            "banner_color": SHIP_COLOR,
-            "reset_at_ms": 0,
+            "end_reason": "",
+            "bonus_awarded": 0,
         }
 
+    state = "TITLE"
     game = reset_game()
 
     running = True
@@ -710,24 +731,23 @@ def main():
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     running = False
-                elif event.key == pygame.K_r:
+                elif state in ("TITLE", "VICTORY", "GAME_OVER") and event.key in (pygame.K_RETURN, pygame.K_SPACE):
                     game = reset_game()
-                elif event.key == pygame.K_t:
-                    # Dev shortcut: jump 30s ahead to test the final-30-second pulse
-                    game["elapsed_ms"] += 30_000
-                else:
-                    if game["player"].handle_keydown(event.key, now):
-                        audio.play("boost")
+                    state = "PLAYING"
+                elif state == "PLAYING":
+                    if event.key == pygame.K_r:
+                        game = reset_game()
+                    elif event.key == pygame.K_t:
+                        game["elapsed_ms"] += 30_000
+                    else:
+                        if game["player"].handle_keydown(event.key, now):
+                            audio.play("boost")
 
-        if game["reset_at_ms"] > 0:
-            if now >= game["reset_at_ms"]:
-                game = reset_game()
-        else:
+        if state == "PLAYING":
             game["elapsed_ms"] += dt
             remaining_sec = max(0.0, ROUND_DURATION_SEC - (game["elapsed_ms"] / 1000.0))
             progress = min(1.0, game["elapsed_ms"] / (ROUND_DURATION_SEC * 1000.0))
 
-            # Final-30-second audio countdown tick
             whole_sec = math.ceil(remaining_sec)
             if 1 <= whole_sec <= 30 and whole_sec < game["last_tick_sec"]:
                 game["last_tick_sec"] = whole_sec
@@ -853,27 +873,24 @@ def main():
             cam_diff = wrap_delta(target_cam, game["camera_x"])
             game["camera_x"] = (game["camera_x"] + cam_diff * 0.08) % WORLD_WIDTH
 
-            # Check round end
+            # Win / Loss transitions
             alive_beacons = sum(1 for b in game["beacons"] if b.alive)
             if alive_beacons == 0:
-                game["banner_text"] = "ALL BASES LOST — REDEPLOYING..."
-                game["banner_color"] = LANDER_COLOR
-                game["reset_at_ms"] = now + 1800
+                game["end_reason"] = "All 6 ground energy beacons were lost."
+                state = "GAME_OVER"
             elif game["lives"] <= 0:
-                game["banner_text"] = "SHIP DESTROYED — REDEPLOYING..."
-                game["banner_color"] = LANDER_COLOR
-                game["reset_at_ms"] = now + 1800
+                game["end_reason"] = "All Aegis interceptors were destroyed."
+                state = "GAME_OVER"
             elif remaining_sec <= 0.0:
-                game["score"] += alive_beacons * 500
+                bonus = alive_beacons * 500
+                game["bonus_awarded"] = bonus
+                game["score"] += bonus
                 audio.play("recover")
-                game["banner_text"] = f"HORIZON SECURED! SCORE: {game['score']:05d}"
-                game["banner_color"] = BEACON_COLOR
-                game["reset_at_ms"] = now + 2200
+                state = "VICTORY"
 
         # --- Render ---
         screen.fill(BG_COLOR)
 
-        # Apply subtle camera shake on heavy impacts
         shake_offset = random.uniform(-6, 6) if now < game["shake_until"] else 0.0
         cam_x = (game["camera_x"] + shake_offset) % WORLD_WIDTH
 
@@ -891,9 +908,8 @@ def main():
             ring.draw(screen, cam_x)
         game["player"].draw(screen, cam_x, now)
 
-        # Final-30-second urgency pulse
         remaining_sec = max(0.0, ROUND_DURATION_SEC - (game["elapsed_ms"] / 1000.0))
-        in_final_30 = 0 < remaining_sec <= 30.0
+        in_final_30 = (state == "PLAYING") and (0 < remaining_sec <= 30.0)
         pulse_wave = (math.sin(now * 0.012) + 1.0) * 0.5 if in_final_30 else 0.0
         hud_border = (
             int(HUD_BORDER[0] + (255 - HUD_BORDER[0]) * pulse_wave),
@@ -923,7 +939,7 @@ def main():
         player = game["player"]
         boost_ready = now >= player.next_boost_allowed
         boost_text = "BOOST: ACTIVE" if player.is_boosting(now) else ("BOOST: READY (2x A/D)" if boost_ready else "BOOST: CHARGING")
-        boost_col = BOOST_FLAME_COLOR if player.is_boosting(now) else (SHIP_COLOR if boost_ready else (110, 130, 140))
+        boost_col = BOOST_IS_COLOR if player.is_boosting(now) else (SHIP_COLOR if boost_ready else (110, 130, 140))
 
         score_surf = hud_font.render(f"SCORE: {game['score']:05d}", True, (220, 240, 245))
         ships_surf = small_font.render(f"SHIPS: {'▲ ' * max(0, game['lives'])}", True, SHIP_COLOR)
@@ -938,13 +954,56 @@ def main():
         screen.blit(timer_surf, (SCREEN_WIDTH - timer_surf.get_width() - 16, 14))
         screen.blit(beacon_surf, (SCREEN_WIDTH - beacon_surf.get_width() - 16, 40))
 
-        if now < game["alert_until"] and not game["banner_text"]:
+        if state == "PLAYING" and now < game["alert_until"]:
             alert_surf = small_font.render(game["alert_text"], True, game["alert_color"])
             screen.blit(alert_surf, (SCREEN_WIDTH // 2 - alert_surf.get_width() // 2, radar_height + 10))
 
-        if game["banner_text"]:
-            banner_surf = banner_font.render(game["banner_text"], True, game["banner_color"])
-            screen.blit(banner_surf, (SCREEN_WIDTH // 2 - banner_surf.get_width() // 2, SCREEN_HEIGHT // 2 - 20))
+        # --- State Screens ---
+        if state == "TITLE":
+            draw_screen_panel(
+                screen,
+                title_font,
+                sub_font,
+                small_font,
+                "Aegis: Planetary Guardian",
+                SHIP_COLOR,
+                [
+                    "Defend 6 ground energy beacons across a 3-minute sprint.",
+                    "Shoot Landers lifting beacons to drop them safely (+300).",
+                    "Move: WASD / Arrows  |  Boost: 2x A/D or Left/Right  |  Fire: SPACE",
+                ],
+                "Press ENTER or SPACE to Launch",
+            )
+        elif state == "VICTORY":
+            draw_screen_panel(
+                screen,
+                title_font,
+                sub_font,
+                small_font,
+                "HORIZON SECURED",
+                BEACON_COLOR,
+                [
+                    f"Surviving Beacons: {alive_beacons}/6  (+{game['bonus_awarded']} Bonus)",
+                    f"Final Score: {game['score']:05d}",
+                    "All 180 seconds survived.",
+                ],
+                "Press ENTER or SPACE to Play Again",
+            )
+        elif state == "Horizon has fallen!":
+            survived_sec = min(ROUND_DURATION_SEC, int(game["elapsed_ms"] // 1000))
+            draw_screen_panel(
+                screen,
+                title_font,
+                sub_font,
+                small_font,
+                "Defense Failed! Colony obliterated! Come back to base to regroup Solder.",
+                LANDER_COLOR,
+                [
+                    game["end_reason"],
+                    f"Time Survived: {survived_sec}s  |  Final Score: {game['score']:05d}",
+                ],
+                "Press ENTER or SPACE to Retry",
+            )
 
         pygame.display.flip()
         clock.tick(FPS)
