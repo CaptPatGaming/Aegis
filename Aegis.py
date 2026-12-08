@@ -1,6 +1,3 @@
-#Final Project
-
-
 import array
 import math
 import random
@@ -27,25 +24,45 @@ GLOWINGTERRAIN = (15, 70, 45)
 HUDBACKGROUND = (15, 18, 30)
 HUDBORDERCOLOR = (0, 180, 160)
 
+
+def create_display(fullscreen: bool) -> pygame.Surface:
+    if fullscreen:
+        return pygame.display.set_mode((0, 0), pygame.FULLSCREEN)
+    return pygame.display.set_mode((SCREEN_IS_WIDE, SCREEN_IS_HIGH))
+
+
+def present_frame(window: pygame.Surface, canvas: pygame.Surface, fullscreen: bool) -> None:
+    if not fullscreen and window.get_size() == (SCREEN_IS_WIDE, SCREEN_IS_HIGH):
+        window.blit(canvas, (0, 0))
+        return
+
+    win_w, win_h = window.get_size()
+    scale = min(win_w / SCREEN_IS_WIDE, win_h / SCREEN_IS_HIGH)
+    scaled_w = max(1, int(SCREEN_IS_WIDE * scale))
+    scaled_h = max(1, int(SCREEN_IS_HIGH * scale))
+    offset_x = (win_w - scaled_w) // 2
+    offset_y = (win_h - scaled_h) // 2
+
+    window.fill(BACKGROUNDISCOLORED)
+    scaled_surf = pygame.transform.smoothscale(canvas, (scaled_w, scaled_h))
+    window.blit(scaled_surf, (offset_x, offset_y))
+
+
 def delta_wrapper(target_x: float, origin_x: float) -> float:
     dx = (target_x - origin_x) % MRWORLDWIDE
     if dx > MRWORLDWIDE / 2:
         dx -= MRWORLDWIDE
     return dx
 
-def spritefulglow(radius: int, color: tuple[int, int, int]) -> pygame.Surface:
-    GlowSize = radius * 2
-    surf = pygame.Surface((GlowSize, GlowSize), pygame.SRCALPHA)
-    for r in range(radius, 0, -2):
-        alpha = int(50 * (1.0 -(r / radius)) ** 1.6)
-        pygame.draw.circle(surf, (*color, alpha), (radius, radius), r)
-    return surf 
 
-class ImNotParticler: 
+class ImNotParticler:
     def __init__(self, x: float, y: float, vx: float, vy: float, colormesurprised: tuple[int, int, int], life_ms: int):
-        self.pos = pygame.math.Vector2(x,y)
+        self.pos = pygame.math.Vector2(x, y)
         self.vel = pygame.math.Vector2(vx, vy)
         self.color = colormesurprised
+        self.life_ms = life_ms
+        self.max_life = life_ms
+
     def keepmeupdated(self, dt: int) -> bool:
         self.pos.x = (self.pos.x + self.vel.x) % MRWORLDWIDE
         self.pos.y += self.vel.y
@@ -64,7 +81,8 @@ class ImNotParticler:
             )
             size = 3 if ratio > 0.5 else 2
             pygame.draw.rect(surface, col, (int(screen_x), int(self.pos.y), size, size))
-            
+
+
 def Explosivesarefun(
     particles: list[ImNotParticler],
     x: float,
@@ -87,6 +105,7 @@ def Explosivesarefun(
             )
         )
 
+
 class putanputanimpactRingonitonit:
     def __init__(self, x: float, y: float, color: tuple[int, int, int], max_radius: float = 42.0):
         self.pos = pygame.math.Vector2(x, y)
@@ -104,7 +123,7 @@ class putanputanimpactRingonitonit:
         screen_x = SCREEN_IS_WIDE / 2 + delta_wrapper(self.pos.x, camera_x)
         if -60 <= screen_x <= SCREEN_IS_WIDE + 60:
             pygame.draw.circle(surface, self.color, (int(screen_x), int(self.pos.y)), int(self.radius), width=2)
-            
+
 
 class IlovemesomeBeacon:
     def __init__(self, x: float, ground_y: float):
@@ -130,7 +149,6 @@ class IlovemesomeBeacon:
                 self.under_attack = False
                 return True
         return False
-
 
     def draw(self, surface: pygame.Surface, camera_x: float, ticks: int):
         screen_x = SCREEN_IS_WIDE / 2 + delta_wrapper(self.pos.x, camera_x)
@@ -162,7 +180,6 @@ class IlovemesomeBeacon:
 
             pulse_radius = 4 if (ticks // 250) % 2 == 0 else 5
             pygame.draw.circle(surface, (220, 255, 240), (cx, by - self.height - 8), pulse_radius)
-
 
 
 class LikealaserBoltoutoftheBlue:
@@ -328,7 +345,6 @@ class Ishipit:
         self.afterimages: list[tuple[float, float, int, int]] = []
 
     def handle_keydown(self, key: int, now: int) -> bool:
-        """Returns True if double-tap boost triggered on this keypress."""
         tap_dir = 0
         if key in (pygame.K_LEFT, pygame.K_a):
             tap_dir = -1
@@ -422,9 +438,7 @@ class Ishipit:
         pygame.draw.polygon(surface, SHIPISCOLOR, [nose, top_wing, notch, bottom_wing], width=2)
 
 
-        
 class wowmyAudiosucks:
-    """Procedural 8-bit/16-bit synthesizer using Python's built-in math & array modules."""
     def __init__(self):
         self.enabled = False
         try:
@@ -501,7 +515,6 @@ class wowmyAudiosucks:
                 buf.append(int(raw * env * volume * 32767))
         return pygame.mixer.Sound(buffer=buf)
 
-        
 
 class WorldBackdrop:
     def __init__(self, radar_height: int):
@@ -577,7 +590,7 @@ def draw_scanner_hud(
     pygame.draw.rect(surface, border_color, (radar_x, radar_y, radar_w, radar_h), 1)
 
     view_w = (SCREEN_IS_WIDE / MRWORLDWIDE) * radar_w
-    cam_radar_x = radar_x + ((camera_x - SCREEN_IS_WIDE / 2) % MRWORLDWIDE) / SCREEN_IS_WIDE * radar_w
+    cam_radar_x = radar_x + ((camera_x - SCREEN_IS_WIDE / 2) % MRWORLDWIDE) / MRWORLDWIDE * radar_w
 
     if cam_radar_x + view_w <= radar_x + radar_w:
         pygame.draw.rect(surface, (40, 70, 90), (cam_radar_x, radar_y + 1, view_w, radar_h - 2), 1)
@@ -620,14 +633,13 @@ def draw_scanner_hud(
 
 
 def draw_urgency_vignette(surface: pygame.Surface, radar_height: int, pulse_alpha: int):
-    """Draws a subtle crimson urgency border pulse during the final 30 seconds."""
     if pulse_alpha <= 0:
         return
     edge = pygame.Surface((SCREEN_IS_WIDE, SCREEN_IS_HIGH - radar_height), pygame.SRCALPHA)
     pygame.draw.rect(edge, (255, 45, 70, pulse_alpha), edge.get_rect(), width=10)
     surface.blit(edge, (0, radar_height), special_flags=pygame.BLEND_ADD)
 
-    
+
 def draw_screen_panel(
     surface: pygame.Surface,
     title_font: pygame.font.Font,
@@ -664,7 +676,9 @@ def draw_screen_panel(
 def main():
     pygame.init()
     audio = wowmyAudiosucks()
-    screen = pygame.display.set_mode((SCREEN_IS_WIDE, SCREEN_IS_HIGH))
+    fullscreen = True
+    window = create_display(fullscreen)
+    canvas = pygame.Surface((SCREEN_IS_WIDE, SCREEN_IS_HIGH))
     pygame.display.set_caption("Aegis Horizon")
     clock = pygame.time.Clock()
 
@@ -720,6 +734,9 @@ def main():
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_ESCAPE:
                     running = False
+                elif event.key == pygame.K_F11:
+                    fullscreen = not fullscreen
+                    window = create_display(fullscreen)
                 elif state in ("TITLE", "VICTORY", "GAME_OVER") and event.key in (pygame.K_RETURN, pygame.K_SPACE):
                     game = reset_game()
                     state = "PLAYING"
@@ -849,7 +866,7 @@ def main():
 
             for ring in game["rings"]:
                 ring.update()
-            game["particles"] = [p for p in game["particles"] if p.update(dt)]
+            game["particles"] = [p for p in game["particles"] if p.keepmeupdated(dt)]
             game["lasers"] = [l for l in game["lasers"] if l.alive]
             game["enemies"] = [e for e in game["enemies"] if e.alive]
             game["rings"] = [r for r in game["rings"] if r.alive]
@@ -873,24 +890,24 @@ def main():
                 audio.play("recover")
                 state = "VICTORY"
 
-        screen.fill(BACKGROUNDISCOLORED)
+        canvas.fill(BACKGROUNDISCOLORED)
 
         shake_offset = random.uniform(-6, 6) if now < game["shake_until"] else 0.0
         cam_x = (game["camera_x"] + shake_offset) % MRWORLDWIDE
 
-        game["backdrop"].draw(screen, cam_x)
+        game["backdrop"].draw(canvas, cam_x)
 
         for b in game["beacons"]:
-            b.draw(screen, cam_x, now)
+            b.draw(canvas, cam_x, now)
         for enemy in game["enemies"]:
-            enemy.draw(screen, cam_x)
+            enemy.draw(canvas, cam_x)
         for laser in game["lasers"]:
-            laser.draw(screen, cam_x)
+            laser.draw(canvas, cam_x)
         for particle in game["particles"]:
-            particle.draw(screen, cam_x)
+            particle.drawmelikeoneofyourspacewomenJack(canvas, cam_x)
         for ring in game["rings"]:
-            ring.draw(screen, cam_x)
-        game["player"].draw(screen, cam_x, now)
+            ring.draw(canvas, cam_x)
+        game["player"].draw(canvas, cam_x, now)
 
         remaining_sec = max(0.0, GAMELENGTH - (game["elapsed_ms"] / 1000.0))
         in_final_30 = (state == "PLAYING") and (0 < remaining_sec <= 30.0)
@@ -901,10 +918,10 @@ def main():
             int(HUDBORDERCOLOR[2] * (1.0 - 0.6 * pulse_wave)),
         )
         if in_final_30:
-            draw_urgency_vignette(screen, radar_height, int(65 * pulse_wave))
+            draw_urgency_vignette(canvas, radar_height, int(65 * pulse_wave))
 
         draw_scanner_hud(
-            screen,
+            canvas,
             game["player"],
             game["beacons"],
             game["enemies"],
@@ -926,23 +943,23 @@ def main():
         score_surf = hud_font.render(f"SCORE: {game['score']:05d}", True, (220, 240, 245))
         ships_surf = small_font.render(f"SHIPS: {'▲ ' * max(0, game['lives'])}", True, SHIPISCOLOR)
         boost_surf = small_font.render(boost_text, True, boost_col)
-        screen.blit(score_surf, (16, 10))
-        screen.blit(ships_surf, (16, 32))
-        screen.blit(boost_surf, (16, 48))
+        canvas.blit(score_surf, (16, 10))
+        canvas.blit(ships_surf, (16, 32))
+        canvas.blit(boost_surf, (16, 48))
 
         timer_color = (255, 80, 90) if in_final_30 else (240, 245, 255)
         timer_surf = hud_font.render(f"TIME: {mins:02d}:{secs:02d}", True, timer_color)
         beacon_surf = small_font.render(f"BEACONS: {alive_beacons}/6", True, BEACONSCOLORATION)
-        screen.blit(timer_surf, (SCREEN_IS_WIDE - timer_surf.get_width() - 16, 14))
-        screen.blit(beacon_surf, (SCREEN_IS_WIDE - beacon_surf.get_width() - 16, 40))
+        canvas.blit(timer_surf, (SCREEN_IS_WIDE - timer_surf.get_width() - 16, 14))
+        canvas.blit(beacon_surf, (SCREEN_IS_WIDE - beacon_surf.get_width() - 16, 40))
 
         if state == "PLAYING" and now < game["alert_until"]:
             alert_surf = small_font.render(game["alert_text"], True, game["alert_color"])
-            screen.blit(alert_surf, (SCREEN_IS_WIDE // 2 - alert_surf.get_width() // 2, radar_height + 10))
+            canvas.blit(alert_surf, (SCREEN_IS_WIDE // 2 - alert_surf.get_width() // 2, radar_height + 10))
 
         if state == "TITLE":
             draw_screen_panel(
-                screen,
+                canvas,
                 title_font,
                 sub_font,
                 small_font,
@@ -953,11 +970,11 @@ def main():
                     "Shoot Landers lifting beacons to drop them safely (+300).",
                     "Move: WASD / Arrows  |  Boost: 2x A/D or Left/Right  |  Fire: SPACE",
                 ],
-                "Press ENTER or SPACE to Launch",
+                "Press ENTER or SPACE to Launch  (F11: Toggle Fullscreen)",
             )
         elif state == "VICTORY":
             draw_screen_panel(
-                screen,
+                canvas,
                 title_font,
                 sub_font,
                 small_font,
@@ -973,7 +990,7 @@ def main():
         elif state == "GAME_OVER":
             survived_sec = min(GAMELENGTH, int(game["elapsed_ms"] // 1000))
             draw_screen_panel(
-                screen,
+                canvas,
                 title_font,
                 sub_font,
                 small_font,
@@ -986,8 +1003,8 @@ def main():
                 "Press ENTER or SPACE to Retry",
             )
 
+        present_frame(window, canvas, fullscreen)
         pygame.display.flip()
-        clock.tick(FRAMESPERSECS)
 
     pygame.quit()
 
